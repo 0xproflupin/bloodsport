@@ -1,0 +1,6 @@
+Package {
+    name: "matching"
+    version: "1.0.0"
+    entry: "matching.main"
+    deps: [Dep { name: "verify", source: .Blood }]
+}

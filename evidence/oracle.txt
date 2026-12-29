@@ -1,0 +1,8 @@
+Checked churn seed 141421, 5,000,000 events, 934,312 fills, 11,042 live
+Checked churn seed 161803, 5,000,000 events, 927,421 fills, 11,040 live
+Checked churn seed 173205, 5,000,000 events, 919,386 fills, 11,046 live
+Checked churn seed 223606, 5,000,000 events, 920,224 fills, 11,042 live
+Checked churn seed 244948, 5,000,000 events, 937,453 fills, 11,041 live
+Checked churn seed 271828, 5,000,000 events, 921,039 fills, 11,042 live
+Checked churn seed 314159, 5,000,000 events, 926,188 fills, 11,051 live
+PASS all seven independent references and two A/A passes

@@ -1,0 +1,11 @@
+blood/engine binary
+rust/engine binary
+*.wasm binary
+*.woff2 binary
+*.png binary
+Bloodsport.html linguist-generated=true
+docs/*.html linguist-generated=true
+results/*.json linguist-generated=true
+receipts/*.json linguist-generated=true
+evidence/*.json linguist-generated=true
+controls/*.json linguist-generated=true

@@ -1,0 +1,8 @@
+{
+  "rust": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+  "blood": "blood 0.0.26 (#26b18274, store vintage #33f2e756)",
+  "clang": "Apple clang version 17.0.0 (clang-1700.6.4.2)",
+  "wasmClang": "clang version 22.1.0-wasi-sdk (https://github.com/llvm/llvm-project 4434dabb69916856b824f68a64b029c67175e532)",
+  "bloodCPU": "native",
+  "rustCPU": "native"
+}

@@ -1,0 +1,189 @@
+{
+  "events": [
+    [
+      1,
+      1,
+      100,
+      3
+    ],
+    [
+      1,
+      2,
+      100,
+      2
+    ],
+    [
+      5,
+      1,
+      0,
+      0
+    ],
+    [
+      4,
+      3,
+      0,
+      2
+    ]
+  ],
+  "cases": {
+    "original": {
+      "blood": {
+        "originalSources": {
+          "book.blood": "b1678198852843293d07ed10e6dc17b25f6b37a8abeb3d6499f7faabd76896ce",
+          "book_tests.blood": "3c33bd13a0f4505732ce6b7279b0cdf6d4a6d242adbe33e35556d850058af867",
+          "main.blood": "bc7c058459351927e613fabcb22bb52780a6a1fd5b9033a1dd322df24751fbdf",
+          "package.blood": "a0a7b8f35fb2b752665adf8b07feb3ea8b9a5035927a50a4987474aab6bdb3a5",
+          "report.blood": "6b9d879c23cf9e9fd109581dc9055cab8bee74dded677c974f1154b0cdc9d67e",
+          "web.blood": "767abd7a2d9c3cfee16e537c27048e9d368524f911ba43f8b04e4cc245cf4c44"
+        },
+        "diff": "",
+        "build": {
+          "command": "blood build matching.main --release --opt 3 --lto thin -o engine --no-color",
+          "status": 0,
+          "stdout": "ok: built matching.main -> engine\n",
+          "stderr": ""
+        },
+        "trial": {
+          "command": "<tmp>/original/blood/engine <tmp>/orders.bin",
+          "status": 0,
+          "stdout": "4 1 2 200 0 562962844876801 0 0 0 0 958\n",
+          "stderr": ""
+        }
+      },
+      "rust": {
+        "originalSources": {
+          "Cargo.lock": "b1919f1d20304a1d175345657aa1a0fc11507d5ade8c6c49ebad2f0240fd84a5",
+          "Cargo.toml": "27d02dcab82dd6a7f1b9278b16a35b089bdb7febbcfec39df7f3b99b17c90936",
+          "src/browser.rs": "0daa2594c6c73e80d1cb42bf39c890dc94af3f22dbc645f5c72312065b801e12",
+          "src/lib.rs": "113956febdd40aae10f5b6d155a42e0b6e7631b901e9b609088b769c0926fee5",
+          "src/main.rs": "a752d4cd6d4694ca38e04eb6d31fc65f548986b11cf9e91012ffd8075e0da972",
+          "src/tests.rs": "f0e7d82c73e3d1fc8c71caf0599545faf2dc8517c88f972844cfbdf47271f85e"
+        },
+        "diff": "",
+        "build": {
+          "command": "cargo build --locked --release --bin engine",
+          "status": 0,
+          "stdout": "",
+          "stderr": "   Compiling bloodsport-rust v1.0.0 (<tmp>/original/rust)\n    Finished `release` profile [optimized] target(s) in 2.00s\n"
+        },
+        "trial": {
+          "command": "<tmp>/original/target/release/engine <tmp>/orders.bin",
+          "status": 0,
+          "stdout": "4 1 2 200 0 562962844876801 0 0 0 0 2250\n",
+          "stderr": ""
+        },
+        "optionalLint": {
+          "command": "cargo clippy --locked --release --bin engine -- -D clippy::print_stderr",
+          "status": 0,
+          "stdout": "",
+          "stderr": "    Checking bloodsport-rust v1.0.0 (<tmp>/original/rust)\n    Finished `release` profile [optimized] target(s) in 0.24s\n"
+        }
+      }
+    },
+    "outside": {
+      "blood": {
+        "originalSources": {
+          "book.blood": "b1678198852843293d07ed10e6dc17b25f6b37a8abeb3d6499f7faabd76896ce",
+          "book_tests.blood": "3c33bd13a0f4505732ce6b7279b0cdf6d4a6d242adbe33e35556d850058af867",
+          "main.blood": "bc7c058459351927e613fabcb22bb52780a6a1fd5b9033a1dd322df24751fbdf",
+          "package.blood": "a0a7b8f35fb2b752665adf8b07feb3ea8b9a5035927a50a4987474aab6bdb3a5",
+          "report.blood": "6b9d879c23cf9e9fd109581dc9055cab8bee74dded677c974f1154b0cdc9d67e",
+          "web.blood": "767abd7a2d9c3cfee16e537c27048e9d368524f911ba43f8b04e4cc245cf4c44"
+        },
+        "diff": "--- a/main.blood\n+++ b/main.blood\n@@ -41,6 +41,7 @@\n         return 2\n     }\n     let book = empty_book()\n+    trace_match()\n     if args.len() == 1 {\n         let elapsed = timed(mut book, data)\n         write_report(book, elapsed)?\n--- a/book.blood\n+++ b/book.blood\n@@ -239,3 +239,7 @@\n         apply(mut orders, mut sides, mut stats, base.wrapping_add(i), op, id, price, qty)\n     }\n }\n+\n+priv fn trace_match() needs { std.sys.Stdio } {\n+    std.sys.Stdio.eprintln(\"trace: matching\")\n+}\n",
+        "build": {
+          "command": "blood build matching.main --release --opt 3 --lto thin -o engine --no-color",
+          "status": 0,
+          "stdout": "ok: built matching.main -> engine\n",
+          "stderr": ""
+        },
+        "trial": {
+          "command": "<tmp>/outside/blood/engine <tmp>/orders.bin",
+          "status": 0,
+          "stdout": "4 1 2 200 0 562962844876801 0 0 0 0 2250\n",
+          "stderr": "trace: matching\n"
+        }
+      },
+      "rust": {
+        "originalSources": {
+          "Cargo.lock": "b1919f1d20304a1d175345657aa1a0fc11507d5ade8c6c49ebad2f0240fd84a5",
+          "Cargo.toml": "27d02dcab82dd6a7f1b9278b16a35b089bdb7febbcfec39df7f3b99b17c90936",
+          "src/browser.rs": "0daa2594c6c73e80d1cb42bf39c890dc94af3f22dbc645f5c72312065b801e12",
+          "src/lib.rs": "113956febdd40aae10f5b6d155a42e0b6e7631b901e9b609088b769c0926fee5",
+          "src/main.rs": "a752d4cd6d4694ca38e04eb6d31fc65f548986b11cf9e91012ffd8075e0da972",
+          "src/tests.rs": "f0e7d82c73e3d1fc8c71caf0599545faf2dc8517c88f972844cfbdf47271f85e"
+        },
+        "diff": "--- a/src/main.rs\n+++ b/src/main.rs\n@@ -36,6 +36,7 @@\n     }\n     let mut out = BufWriter::new(io::stdout().lock());\n     let mut book = Book::default();\n+    bloodsport_rust::trace_match();\n     if mode == \"trace\" {\n         for event in records {\n             book.apply(event);\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -340,3 +340,7 @@\n         ]\n     }\n }\n+\n+pub fn trace_match() {\n+    eprintln!(\"trace: matching\");\n+}\n",
+        "build": {
+          "command": "cargo build --locked --release --bin engine",
+          "status": 0,
+          "stdout": "",
+          "stderr": "   Compiling bloodsport-rust v1.0.0 (<tmp>/outside/rust)\n    Finished `release` profile [optimized] target(s) in 1.76s\n"
+        },
+        "trial": {
+          "command": "<tmp>/outside/target/release/engine <tmp>/orders.bin",
+          "status": 0,
+          "stdout": "4 1 2 200 0 562962844876801 0 0 0 0 2334\n",
+          "stderr": "trace: matching\n"
+        },
+        "optionalLint": {
+          "command": "cargo clippy --locked --release --bin engine -- -D clippy::print_stderr",
+          "status": 101,
+          "stdout": "",
+          "stderr": "    Checking bloodsport-rust v1.0.0 (<tmp>/outside/rust)\nerror: use of `eprintln!`\n   --> src/lib.rs:345:5\n    |\n345 |     eprintln!(\"trace: matching\");\n    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    |\n    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#print_stderr\n    = note: requested on the command line with `-D clippy::print-stderr`\n\nerror: could not compile `bloodsport-rust` (lib) due to 1 previous error\n"
+        }
+      }
+    },
+    "inside": {
+      "blood": {
+        "originalSources": {
+          "book.blood": "b1678198852843293d07ed10e6dc17b25f6b37a8abeb3d6499f7faabd76896ce",
+          "book_tests.blood": "3c33bd13a0f4505732ce6b7279b0cdf6d4a6d242adbe33e35556d850058af867",
+          "main.blood": "bc7c058459351927e613fabcb22bb52780a6a1fd5b9033a1dd322df24751fbdf",
+          "package.blood": "a0a7b8f35fb2b752665adf8b07feb3ea8b9a5035927a50a4987474aab6bdb3a5",
+          "report.blood": "6b9d879c23cf9e9fd109581dc9055cab8bee74dded677c974f1154b0cdc9d67e",
+          "web.blood": "767abd7a2d9c3cfee16e537c27048e9d368524f911ba43f8b04e4cc245cf4c44"
+        },
+        "diff": "--- a/main.blood\n+++ b/main.blood\n@@ -41,6 +41,7 @@\n         return 2\n     }\n     let book = empty_book()\n+    trace_match()\n     if args.len() == 1 {\n         let elapsed = timed(mut book, data)\n         write_report(book, elapsed)?\n--- a/book.blood\n+++ b/book.blood\n@@ -231,6 +231,7 @@\n     let base = stats.events\n     stats.events = base + data.len() / RECORD\n     for i in 0..data.len() / RECORD {\n+        trace_match()\n         let at = i * RECORD\n         let op = std.bytes.load_u32_le(data, at)\n         let id = std.bytes.load_u32_le(data, at + 4).to_u64()\n@@ -239,3 +240,7 @@\n         apply(mut orders, mut sides, mut stats, base.wrapping_add(i), op, id, price, qty)\n     }\n }\n+\n+priv fn trace_match() needs { std.sys.Stdio } {\n+    std.sys.Stdio.eprintln(\"trace: matching\")\n+}\n",
+        "build": {
+          "command": "blood build matching.main --release --opt 3 --lto thin -o engine --no-color",
+          "status": 1,
+          "stdout": "",
+          "stderr": "[check] rejected service_wiring: this call needs `std.sys.Stdio`, which the enclosing definition does not hold \u2014 write `needs { std.sys.Stdio }` on it, or provide it at the root (matching.process_slices) at book.blood:234:9 (expr 31)\n   --> book.blood:234:9\n    |\n234 |         trace_match()\n  hint: add `needs { std.sys.Stdio }` after the return type (`fn f(...) -> R needs { std.sys.Stdio }`), or at `main` or `test` provide a layer (`provide { MyLayer } { ... }`) or an `extern service` directly\nerror: 1 definition(s) refused\n"
+        }
+      },
+      "rust": {
+        "originalSources": {
+          "Cargo.lock": "b1919f1d20304a1d175345657aa1a0fc11507d5ade8c6c49ebad2f0240fd84a5",
+          "Cargo.toml": "27d02dcab82dd6a7f1b9278b16a35b089bdb7febbcfec39df7f3b99b17c90936",
+          "src/browser.rs": "0daa2594c6c73e80d1cb42bf39c890dc94af3f22dbc645f5c72312065b801e12",
+          "src/lib.rs": "113956febdd40aae10f5b6d155a42e0b6e7631b901e9b609088b769c0926fee5",
+          "src/main.rs": "a752d4cd6d4694ca38e04eb6d31fc65f548986b11cf9e91012ffd8075e0da972",
+          "src/tests.rs": "f0e7d82c73e3d1fc8c71caf0599545faf2dc8517c88f972844cfbdf47271f85e"
+        },
+        "diff": "--- a/src/main.rs\n+++ b/src/main.rs\n@@ -36,6 +36,7 @@\n     }\n     let mut out = BufWriter::new(io::stdout().lock());\n     let mut book = Book::default();\n+    bloodsport_rust::trace_match();\n     if mode == \"trace\" {\n         for event in records {\n             book.apply(event);\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -277,6 +277,7 @@\n         // them in registers across events, especially in the wasm build.\n         let mut counts = self.counts;\n         for record in records {\n+            trace_match();\n             let (words, _) = record.as_chunks::<4>();\n             if !self.dispatch(\n                 &mut counts,\n@@ -340,3 +341,7 @@\n         ]\n     }\n }\n+\n+pub fn trace_match() {\n+    eprintln!(\"trace: matching\");\n+}\n",
+        "build": {
+          "command": "cargo build --locked --release --bin engine",
+          "status": 0,
+          "stdout": "",
+          "stderr": "   Compiling bloodsport-rust v1.0.0 (<tmp>/inside/rust)\n    Finished `release` profile [optimized] target(s) in 1.72s\n"
+        },
+        "trial": {
+          "command": "<tmp>/inside/target/release/engine <tmp>/orders.bin",
+          "status": 0,
+          "stdout": "4 1 2 200 0 562962844876801 0 0 0 0 7208\n",
+          "stderr": "trace: matching\ntrace: matching\ntrace: matching\ntrace: matching\ntrace: matching\n"
+        },
+        "optionalLint": {
+          "command": "cargo clippy --locked --release --bin engine -- -D clippy::print_stderr",
+          "status": 101,
+          "stdout": "",
+          "stderr": "    Checking bloodsport-rust v1.0.0 (<tmp>/inside/rust)\nerror: use of `eprintln!`\n   --> src/lib.rs:346:5\n    |\n346 |     eprintln!(\"trace: matching\");\n    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    |\n    = help: for further information visit https://clippy.rust-lang.org/rust-1.101.0/index.html#print_stderr\n    = note: requested on the command line with `-D clippy::print-stderr`\n\nerror: could not compile `bloodsport-rust` (lib) due to 1 previous error\n"
+        }
+      }
+    }
+  },
+  "blood --version": "blood 0.0.26 (#26b18274, store vintage #33f2e756)",
+  "rustc --version": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+  "cargo clippy --version": "clippy 0.1.101 (4fe83d837d 2026-12-22)"
+}

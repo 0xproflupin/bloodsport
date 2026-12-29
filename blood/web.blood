@@ -1,0 +1,37 @@
+namespace matching
+
+// The JS host owns input and report buffers in linear memory. Blood owns
+// each Book, addressed through a checked std.hot handle, with no raw pointers.
+@export("new_book")
+pub fn new_book() -> u64 {
+    std.hot.box_new<Book>(empty_book())
+}
+
+@export("run_batch")
+pub fn run_batch(handle: u64, data: [u8]) {
+    assert data.len() % RECORD == 0
+    std.hot.with_box_mut<Book, ()>(handle) { mut b => process(mut b, data) }
+}
+
+@export("snapshot")
+pub fn snapshot(handle: u64, mut out: [u8]) {
+    assert out.len() == 80 + 8 * TICKS
+    let b = std.hot.box_take<Book>(handle)
+    let d = digest(b, mut out)
+    std.bytes.store_u64_le_slice(mut out, 0, b.stats.events)
+    std.bytes.store_u64_le_slice(mut out, 8, b.stats.fills)
+    std.bytes.store_u64_le_slice(mut out, 16, b.stats.volume)
+    std.bytes.store_u64_le_slice(mut out, 24, b.stats.notional)
+    std.bytes.store_u64_le_slice(mut out, 32, b.stats.rejects)
+    std.bytes.store_u64_le_slice(mut out, 40, b.stats.fill_hash)
+    std.bytes.store_u64_le_slice(mut out, 48, d.live)
+    std.bytes.store_u64_le_slice(mut out, 56, d.book_hash)
+    std.bytes.store_u64_le_slice(mut out, 64, b.sides[0].best)
+    std.bytes.store_u64_le_slice(mut out, 72, ask(b))
+    std.hot.box_put<Book>(handle, move b)
+}
+
+@export("drop_book")
+pub fn drop_book(handle: u64) {
+    std.hot.box_drop<Book>(handle)
+}

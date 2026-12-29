@@ -1,0 +1,392 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,4 +1,4 @@
+-//! Single-instrument, single-writer matching book. The CLI and browser share
+-//! Book::process. All queue storage is allocated before matching begins.
++//! Single-instrument matcher. All mutations go through `Book::apply` on both targets.
++//! Order slots and price levels are allocated up front. A zero link terminates a queue.
+ #![deny(unsafe_op_in_unsafe_fn)]
+ 
+@@ -14,13 +14,6 @@
+ const SELL: u16 = 1 << 12;
+ 
+-// Higher rank always wins. Bids use the actual tick, asks its reflection.
+-// The transformation is its own inverse on valid (nonzero) prices.
+-#[inline(always)]
+-fn orient(bid: bool, price: u16) -> u16 {
+-    if bid { price } else { PRICES as u16 - price }
+-}
+-
+-/// A zero link terminates a queue. A zero quantity marks an unused slot.
+-/// The low 12 bits of key hold the rank. Bit 12 selects the sell side.
++/// An order occupies eight bytes. Quantity zero marks an unused slot. The 12 low
++/// bits of `key` contain its price and the next bit selects the sell side.
+ #[derive(Clone, Copy, Default)]
+ struct Order {
+@@ -39,4 +32,5 @@
+ struct Side {
+     levels: Box<[Level; PRICES]>,
++    // Two bit scans find the next live price even when the book is sparse.
+     occupied: [u64; 64],
+     blocks: u64,
+@@ -44,5 +38,5 @@
+ }
+ 
+-// Avoid a 512 KiB temporary on the wasm stack when creating the order table.
++// Allocate fixed-size storage without putting a large temporary on the wasm stack.
+ fn zeroed<T: Default + Clone, const N: usize>() -> Box<[T; N]> {
+     vec![T::default(); N]
+@@ -53,7 +47,11 @@
+ 
+ #[inline(always)]
+-fn highest(bits: u64) -> usize {
++fn first(bits: u64, highest: bool) -> usize {
+     debug_assert_ne!(bits, 0);
+-    (63 - bits.leading_zeros()) as usize
++    if highest {
++        (63 - bits.leading_zeros()) as usize
++    } else {
++        bits.trailing_zeros() as usize
++    }
+ }
+ 
+@@ -69,34 +67,38 @@
+ 
+     #[inline(always)]
+-    fn occupy(&mut self, rank: u16) {
+-        let block = (rank >> 6) as usize;
+-        self.occupied[block] |= 1u64 << (rank & 63);
++    fn occupy(&mut self, price: u16, bid: bool) {
++        let block = (price >> 6) as usize;
++        self.occupied[block] |= 1u64 << (price & 63);
+         self.blocks |= 1u64 << block;
+-        self.best = self.best.max(rank);
+-    }
+-
+-    #[inline(always)]
+-    fn vacate(&mut self, rank: u16) {
+-        let block = (rank >> 6) as usize;
+-        self.occupied[block] &= !(1u64 << (rank & 63));
++        if self.best == 0
++            || (if bid {
++                price > self.best
++            } else {
++                price < self.best
++            })
++        {
++            self.best = price;
++        }
++    }
++
++    #[inline(always)]
++    fn vacate(&mut self, price: u16, bid: bool) {
++        let block = (price >> 6) as usize;
++        self.occupied[block] &= !(1u64 << (price & 63));
+         if self.occupied[block] == 0 {
+             self.blocks &= !(1u64 << block);
+         }
+-        if self.best == rank {
+-            // If this block still has an order it must contain the new best.
+-            // Otherwise the summary bitmap locates the next nonempty block.
+-            self.best = if self.occupied[block] != 0 {
+-                (block * 64 + highest(self.occupied[block])) as u16
+-            } else if self.blocks == 0 {
++        if self.best == price {
++            self.best = if self.blocks == 0 {
+                 0
+             } else {
+-                let block = highest(self.blocks);
+-                (block * 64 + highest(self.occupied[block])) as u16
+-            };
+-        }
+-    }
+-}
+-
+-#[derive(Clone, Copy, Default)]
++                let block = first(self.blocks, bid);
++                (block * 64 + first(self.occupied[block], bid)) as u16
++            }
++        }
++    }
++}
++
++#[derive(Default)]
+ struct Counters {
+     events: u64,
+@@ -110,5 +112,5 @@
+ pub struct Book {
+     orders: Box<[Order; SLOTS]>,
+-    sides: [Side; 2], // bids, asks
++    sides: [Side; 2],
+     counts: Counters,
+ }
+@@ -144,7 +146,7 @@
+     fn remove(&mut self, id: u16, order: Order) {
+         let bid = order.key & SELL == 0;
+-        let rank = order.key & MAX_PRICE;
++        let price = order.key & MAX_PRICE;
+         let side = &mut self.sides[(!bid) as usize];
+-        let level = &mut side.levels[rank as usize];
++        let level = &mut side.levels[price as usize];
+         if order.prev == 0 {
+             level.head = order.next;
+@@ -158,5 +160,5 @@
+         }
+         if level.head == 0 {
+-            side.vacate(rank);
++            side.vacate(price, bid);
+         }
+         self.orders[id as usize].qty = 0;
+@@ -164,37 +166,31 @@
+ 
+     #[inline(always)]
+-    fn place(
+-        &mut self,
+-        counts: &mut Counters,
+-        bid: bool,
+-        id: u16,
+-        rank: u16,
+-        market: bool,
+-        mut qty: u16,
+-    ) {
+-        // The two prices cross iff their ranks sum to at least PRICES.
+-        // A market order receives rank 4095, crossing every nonempty level.
+-        let limit = PRICES as u16 - rank;
+-        let opposite = &mut self.sides[bid as usize];
+-        while opposite.best >= limit {
+-            let best = opposite.best;
+-            let level = &mut opposite.levels[best as usize];
++    fn place<const BID: bool>(&mut self, id: u16, price: u16, mut qty: u16) {
++        // A zero incoming price represents a market order, never a resting order.
++        let limit = if BID && price == 0 { MAX_PRICE } else { price };
++        let opposite = &mut self.sides[BID as usize];
++        let counts = &mut self.counts;
++        loop {
++            let p = opposite.best;
++            if p == 0 || (if BID { p > limit } else { p < limit }) {
++                break;
++            }
++            let level = &mut opposite.levels[p as usize];
+             let maker_id = level.head;
+             let maker = &mut self.orders[maker_id as usize];
+             let trade = qty.min(maker.qty);
+-            let price = orient(!bid, best);
+             counts.fills += 1;
+             counts.volume += trade as u64;
+-            counts.notional += (price as u32 * trade as u32) as u64;
++            counts.notional += (p as u32 * trade as u32) as u64;
+             counts.fill_hash =
+-                counts.fill_hash.rotate_left(9) ^ pack(maker_id, id, price, trade) ^ counts.events;
++                counts.fill_hash.rotate_left(9) ^ pack(maker_id, id, p, trade) ^ counts.events;
+             qty -= trade;
+             maker.qty -= trade;
+             if maker.qty == 0 {
+-                // Executions always remove the head of a FIFO queue.
++                // Fills always consume the queue head, so prev needs no lookup.
+                 level.head = maker.next;
+                 if maker.next == 0 {
+                     level.tail = 0;
+-                    opposite.vacate(best);
++                    opposite.vacate(p, !BID);
+                 } else {
+                     self.orders[maker.next as usize].prev = 0;
+@@ -205,12 +201,12 @@
+             }
+         }
+-        if !market {
+-            let side = &mut self.sides[(!bid) as usize];
+-            let level = &mut side.levels[rank as usize];
++        if price != 0 {
++            let side = &mut self.sides[(!BID) as usize];
++            let level = &mut side.levels[price as usize];
+             let prev = level.tail;
+             level.tail = id;
+             if prev == 0 {
+                 level.head = id;
+-                side.occupy(rank);
++                side.occupy(price, BID);
+             } else {
+                 self.orders[prev as usize].next = id;
+@@ -220,5 +216,5 @@
+                 prev,
+                 qty,
+-                key: rank | if bid { 0 } else { SELL },
++                key: price | if BID { 0 } else { SELL },
+             };
+         }
+@@ -226,5 +222,5 @@
+ 
+     #[inline(always)]
+-    fn dispatch(&mut self, counts: &mut Counters, op: u32, id: u32, price: u32, qty: u32) -> bool {
++    fn dispatch(&mut self, op: u32, id: u32, price: u32, qty: u32) -> bool {
+         if !(1..SLOTS as u32).contains(&id) {
+             return false;
+@@ -234,61 +230,49 @@
+         let valid_size = (1..=u16::MAX as u32).contains(&qty);
+         let valid_price = (1..=MAX_PRICE as u32).contains(&price);
+-        let (bid, rank, market) = match op {
++        match op {
+             1..=4 if old.qty == 0 && valid_size && (op > 2 || valid_price) => {
+-                let bid = op & 1 == 1;
+-                let market = op > 2;
+-                let rank = if market {
+-                    MAX_PRICE
++                let price = if op > 2 { 0 } else { price as u16 };
++                if op & 1 == 1 {
++                    self.place::<true>(id, price, qty as u16);
+                 } else {
+-                    orient(bid, price as u16)
+-                };
+-                (bid, rank, market)
+-            }
+-            5 if old.qty != 0 => {
+-                self.remove(id, old);
+-                return true;
+-            }
++                    self.place::<false>(id, price, qty as u16);
++                }
++            }
++            5 if old.qty != 0 => self.remove(id, old),
+             6 if old.qty != 0 && valid_size && valid_price => {
+-                let bid = old.key & SELL == 0;
+-                let rank = orient(bid, price as u16);
+-                if old.key & MAX_PRICE == rank && qty as u16 <= old.qty {
+-                    self.orders[id as usize].qty = qty as u16;
+-                    return true;
++                let (price, qty) = (price as u16, qty as u16);
++                if old.key & MAX_PRICE == price && qty <= old.qty {
++                    self.orders[id as usize].qty = qty;
++                } else {
++                    self.remove(id, old);
++                    if old.key & SELL == 0 {
++                        self.place::<true>(id, price, qty);
++                    } else {
++                        self.place::<false>(id, price, qty);
++                    }
+                 }
+-                self.remove(id, old);
+-                (bid, rank, false)
+             }
+             _ => return false,
+-        };
+-        self.place(counts, bid, id, rank, market, qty as u16);
++        }
+         true
+     }
+ 
++    #[inline]
+     pub fn apply(&mut self, record: &Record) {
+-        self.run(std::slice::from_ref(record));
++        let (words, _) = record.as_chunks::<4>();
++        let valid = self.dispatch(
++            u32::from_le_bytes(words[0]),
++            u32::from_le_bytes(words[1]),
++            u32::from_le_bytes(words[2]),
++            u32::from_le_bytes(words[3]),
++        );
++        self.counts.rejects += (!valid) as u64;
++        self.counts.events += 1;
+     }
+ 
+     pub fn run(&mut self, records: &[Record]) {
+-        self.process(records.iter());
+-    }
+-
+-    fn process<'a>(&mut self, records: impl Iterator<Item = &'a Record>) {
+-        // Keep the running totals local to the batch so the compiler can hold
+-        // them in registers across events, especially in the wasm build.
+-        let mut counts = self.counts;
+         for record in records {
+-            let (words, _) = record.as_chunks::<4>();
+-            if !self.dispatch(
+-                &mut counts,
+-                u32::from_le_bytes(words[0]),
+-                u32::from_le_bytes(words[1]),
+-                u32::from_le_bytes(words[2]),
+-                u32::from_le_bytes(words[3]),
+-            ) {
+-                counts.rejects += 1;
+-            }
+-            counts.events += 1;
+-        }
+-        self.counts = counts;
++            self.apply(record);
++        }
+     }
+ 
+@@ -301,13 +285,12 @@
+             let mut blocks = side.blocks;
+             while blocks != 0 {
+-                let block = highest(blocks);
++                let block = first(blocks, index == 0);
+                 blocks &= !(1 << block);
+                 let mut prices = side.occupied[block];
+                 while prices != 0 {
+-                    let bit = highest(prices);
++                    let bit = first(prices, index == 0);
+                     prices &= !(1 << bit);
+-                    let rank = block * 64 + bit;
+-                    let mut id = side.levels[rank].head;
+-                    let price = orient(index == 0, rank as u16);
++                    let price = block * 64 + bit;
++                    let mut id = side.levels[price].head;
+                     let mut total = 0;
+                     while id != 0 {
+@@ -315,12 +298,12 @@
+                         total += order.qty as u32;
+                         live += 1;
+-                        hash = hash.rotate_left(9) ^ pack(index as u16 + 1, id, price, order.qty);
++                        hash = hash.rotate_left(9)
++                            ^ pack(index as u16 + 1, id, price as u16, order.qty);
+                         id = order.next;
+                     }
+-                    level_total(index, price as usize, total);
++                    level_total(index, price, total);
+                 }
+             }
+         }
+-        let ask = self.sides[1].best;
+         [
+             c.events,
+@@ -333,9 +316,5 @@
+             hash,
+             self.sides[0].best as u64,
+-            if ask == 0 {
+-                0
+-            } else {
+-                orient(false, ask) as u64
+-            },
++            self.sides[1].best as u64,
+         ]
+     }
+--- a/src/browser.rs
++++ b/src/browser.rs
+@@ -42,7 +42,7 @@
+ pub extern "C" fn run(start: usize, count: usize) {
+     STATE.with_borrow_mut(|state| {
+-        state
+-            .book
+-            .process(state.input[start..][..count].iter().map(|e| &e.0));
++        for record in &state.input[start..][..count] {
++            state.book.apply(&record.0);
++        }
+     })
+ }
+--- a/src/tests.rs
++++ b/src/tests.rs
+@@ -148,5 +148,7 @@
+             if id != 0 {
+                 assert_ne!(p, 0);
+-                best = p as u16;
++                if s == 0 || best == 0 {
++                    best = p as u16;
++                }
+                 prices[p / 64] |= 1 << (p % 64);
+                 blocks |= 1 << (p / 64);
+@@ -169,5 +171,5 @@
+     }
+     let [bid, ask] = &book.sides;
+-    assert!(bid.best == 0 || ask.best == 0 || bid.best + ask.best < PRICES as u16);
++    assert!(bid.best == 0 || ask.best == 0 || bid.best < ask.best);
+     for (order, live) in book.orders.iter().zip(seen) {
+         assert_eq!(order.qty != 0, live);

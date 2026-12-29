@@ -1,0 +1,241 @@
+namespace matching
+
+// Slot zero is the null link. The low 12 bits of tag are the nonzero
+// price, bit 12 denotes a sell, and tag = 0 is an unused order ID.
+priv const MAX_QTY: u64 = 65535
+priv const TICKS: u64 = 4096
+priv const MAX_ID: u64 = 65535
+priv const RECORD: u64 = 16
+
+@derive(Copy)
+priv struct Order {
+    prev: u16
+    next: u16
+    tag: u16
+    qty: u16
+}
+
+@derive(Copy)
+priv struct Level {
+    head: u16
+    tail: u16
+}
+
+priv struct Side {
+    levels: [Level; 4096]
+    occupied: [u64; 64]
+    groups: u64
+    best: u64
+}
+
+@derive(Copy)
+priv struct Stats {
+    events: u64
+    fills: u64
+    volume: u64
+    notional: u64
+    rejects: u64
+    fill_hash: u64
+}
+
+priv struct Book {
+    orders: Vec<Order>
+    sides: [Side; 2]
+    stats: Stats
+}
+
+priv fn empty_side() -> Side {
+    Side {
+        levels: [Level { head: 0, tail: 0 }; 4096]
+        occupied: [0u64; 64]
+        groups: 0
+        best: 0
+    }
+}
+
+priv fn empty_book() -> Book {
+    Book {
+        orders: Vec.filled(MAX_ID + 1, Order { prev: 0, next: 0, tag: 0, qty: 0 })
+        sides: [empty_side(), empty_side()]
+        stats: Stats { events: 0, fills: 0, volume: 0, notional: 0, rejects: 0, fill_hash: 0 }
+    }
+}
+
+// Two tiers of occupancy bits bound best-price discovery to two bit scans.
+// This holds even when the next nonempty level is thousands of ticks away.
+@inline(always)
+priv fn activate(mut side: Side, p: u64) {
+    let g = p >> 6
+    side.occupied[g] |= 1u64 << (p & 63)
+    side.groups |= 1u64 << g
+    if p > side.best {
+        side.best = p
+    }
+}
+
+@inline(always)
+priv fn deactivate(mut side: Side, p: u64) {
+    let g = p >> 6
+    side.occupied[g] ^= 1u64 << (p & 63)
+    let top = g
+    if side.occupied[g] == 0 {
+        side.groups ^= 1u64 << g
+        if side.groups == 0 {
+            side.best = 0
+            return
+        }
+        top = 63u64 - side.groups.leading_zeros()
+    }
+    if side.best == p {
+        side.best = (top << 6) | (63u64 - side.occupied[top].leading_zeros())
+    }
+}
+
+@inline(always)
+priv fn append(mut orders: [Order], mut side: Side, id: u16, p: u64, qty: u16, tag: u16) {
+    let prev = side.levels[p].tail
+    if prev == 0 {
+        side.levels[p].head = id
+        activate(mut side, p)
+    } else {
+        orders[prev.to_u64()].next = id
+    }
+    side.levels[p].tail = id
+    orders[id.to_u64()] = Order { prev, next: 0, tag, qty }
+}
+
+// Interior cancellation is O(1) even in a crowded queue.
+@inline(always)
+priv fn unlink(mut orders: [Order], mut side: Side, p: u64, o: Order, id: u64) {
+    if o.prev == 0 {
+        side.levels[p].head = o.next
+    } else {
+        orders[o.prev.to_u64()].next = o.next
+    }
+    if o.next == 0 {
+        side.levels[p].tail = o.prev
+        if o.prev == 0 { deactivate(mut side, p) }
+    } else {
+        orders[o.next.to_u64()].prev = o.prev
+    }
+    orders[id].tag = 0
+}
+
+@inline(always)
+priv fn execute(
+    mut orders: [Order], mut side: Side, mut stats: Stats, event: u64,
+    taker: u64, limit: u64, qty: u16
+) -> u16 {
+    let remaining = qty
+    while remaining > 0 {
+        let p = side.best
+        if p < limit { break }
+        let maker = side.levels[p].head.to_u64()
+        let open = orders[maker].qty
+        let tick = (orders[maker].tag & 4095).to_u64()
+        let traded = if remaining < open { remaining } else { open }
+        let lots = traded.to_u64()
+        let packed = (maker << 48) | (taker << 32) | (tick << 16) | lots
+        stats.fill_hash = stats.fill_hash.rotate_left(9) ^ packed ^ event
+        stats.fills += 1
+        stats.volume += lots
+        stats.notional += lots * tick
+        remaining -= traded
+        if traded < open {
+            orders[maker].qty = open - traded
+        } else {
+            // Executions always remove the FIFO head, never an interior node.
+            let next = orders[maker].next
+            orders[maker].tag = 0
+            side.levels[p].head = next
+            if next == 0 {
+                side.levels[p].tail = 0
+                deactivate(mut side, p)
+            } else {
+                orders[next.to_u64()].prev = 0
+            }
+        }
+    }
+    remaining
+}
+
+// Rank bids by price and asks by 4096 minus price. Both sides use the
+// same sweep, starting at the highest occupied rank and working down.
+// The original tick and side remain in the slot for fills and cancellation.
+@inline(always)
+priv fn rank(index: u64, tick: u64) -> u64 {
+    // Record validation already guaranteed 1..4095. Make this bound visible
+    // to the compiler so the checked subtraction can lower to a select.
+    let p = tick & 4095
+    if index == 0 { p } else { TICKS - p }
+}
+
+@inline(always)
+priv fn apply(
+    mut orders: [Order], mut sides: [Side], mut stats: Stats, event: u64,
+    op: u32, id: u64, price: u64, qty: u64
+) {
+    if id == 0 || id > MAX_ID {
+        stats.rejects += 1
+        return
+    }
+    let order = orders[id]
+    let market = op == 3 || op == 4
+    let index = (op & 1).to_u64() ^ 1
+    if op != 5 && (qty == 0 || qty > MAX_QTY || (!market && (price == 0 || price >= TICKS))) {
+        stats.rejects += 1
+        return
+    }
+    if op <= 4 {
+        if op == 0 || order.tag != 0 {
+            stats.rejects += 1
+            return
+        }
+    } else {
+        if op > 6 || order.tag == 0 {
+            stats.rejects += 1
+            return
+        }
+        index = (order.tag >> 12).to_u64()
+        let old_price = (order.tag & 4095).to_u64()
+        if op == 6 && old_price == price && qty <= order.qty.to_u64() {
+            orders[id].qty = qty.to_u16()
+            return
+        }
+        unlink(mut orders, mut sides[index], rank(index, old_price), order, id)
+        if op == 5 { return }
+    }
+    // Replace and normal limits both enter via this path. Market orders can
+    // sweep any positive rank. Their wire price is ignored even if out of range.
+    let key = if market { TICKS - 1 } else { rank(index, price) }
+    let limit = TICKS - key
+    let left = execute(mut orders, mut sides[index ^ 1], mut stats, event, id, limit, qty.to_u16())
+    if !market && left != 0 {
+        let tag = price.to_u16() | (index.to_u16() << 12)
+        append(mut orders, mut sides[index], id.to_u16(), key, left, tag)
+    }
+}
+
+// Caller validates record alignment. This exact loop is shared by native,
+// trace, profile and browser runners. All state is allocated before entry.
+priv fn process(mut b: Book, data: [u8]) {
+    // Borrow fixed storage once. Each write can then skip the resizable
+    // vector capacity checks in Blood's WebAssembly backend.
+    process_slices(mut b.orders, mut b.sides, mut b.stats, data)
+}
+
+priv fn process_slices(mut orders: [Order], mut sides: [Side], mut stats: Stats, data: [u8]) {
+    assert orders.len() == 65536
+    assert sides.len() == 2
+    // A checked addition for the whole batch also bounds base + i below.
+    let base = stats.events
+    stats.events = base + data.len() / RECORD
+    for i in 0..data.len() / RECORD {
+        let at = i * RECORD
+        let op = std.bytes.load_u32_le(data, at)
+        let id = std.bytes.load_u32_le(data, at + 4).to_u64()
+        let price = std.bytes.load_u32_le(data, at + 8).to_u64()
+        let qty = std.bytes.load_u32_le(data, at + 12).to_u64()
+        apply(mut orders, mut sides, mut stats, base.wrapping_add(i), op, id, price, qty)
+    }
+}

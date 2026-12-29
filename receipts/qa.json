@@ -1,0 +1,478 @@
+{
+  "engines": {
+    "rust": {
+      "nativeSha256": "7734467f6c08564ee42bededd41169ea70cc63102d9a223beac26ebd2f99fa10",
+      "wasmSha256": "55d38298aa06b60c95729d156cb0dac5ca4adbe8de2cf502990693091580dece",
+      "wasmSnapshots": 50707
+    },
+    "blood": {
+      "nativeSha256": "dae5d79ef1267847ccc8f9634a9864d545236e696ce5bb06904c181fe57931eb",
+      "wasmSha256": "02094c7e714891448bde8f7d9327afca84318b4b7afa39372d2b90c6b7203bd7",
+      "adapterSha256": "6c52d87a8d9d09b6a69b8ffe86f33551f08fdd18896cd9ba27458166f2fcf385",
+      "wasmSnapshots": 50707
+    }
+  },
+  "events": 325007,
+  "traceRows": 50571,
+  "cases": [
+    {
+      "name": "empty",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "traced": true,
+      "result": {
+        "events": "0",
+        "fills": "0",
+        "volume": "0",
+        "notional": "0",
+        "rejects": "0",
+        "fillHash": "0",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "fifo-and-residual",
+      "sha256": "59eab1b2a6dd565344e7551c4c1ddf3a2e9e67a001d253500b6b454ca3f941d9",
+      "traced": true,
+      "result": {
+        "events": "9",
+        "fills": "5",
+        "volume": "16",
+        "notional": "1615",
+        "rejects": "0",
+        "fillHash": "7517138481055553742",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "amend-priority",
+      "sha256": "f0bcb777ad6e90703833d28bdf973acae9484b3af734f7ffab2c99663db91c4d",
+      "traced": true,
+      "result": {
+        "events": "12",
+        "fills": "4",
+        "volume": "10",
+        "notional": "1010",
+        "rejects": "0",
+        "fillHash": "2743292029313811462",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "replace-cross-and-reuse",
+      "sha256": "0e7cf0be18dadaca3e9263c43eb3677d66706820d0c351ffb0495f670ee8aaf8",
+      "traced": true,
+      "result": {
+        "events": "12",
+        "fills": "4",
+        "volume": "13",
+        "notional": "1188",
+        "rejects": "1",
+        "fillHash": "2454988967684750380",
+        "live": "1",
+        "bookHash": "281496459411465",
+        "bid": "120",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "unlink-head-middle-tail",
+      "sha256": "78de3a779186e2eff9a5f89bddd8e42aa51e1870604a4cd5060d9d86246f0d24",
+      "traced": true,
+      "result": {
+        "events": "11",
+        "fills": "3",
+        "volume": "10",
+        "notional": "10",
+        "rejects": "0",
+        "fillHash": "17726733260867835907",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "bounds-and-ignored-fields",
+      "sha256": "4fdb5054290cb6731cd54e622f12cbf6a452209725442f608046ac5217143feb",
+      "traced": true,
+      "result": {
+        "events": "8",
+        "fills": "2",
+        "volume": "131070",
+        "notional": "536731650",
+        "rejects": "0",
+        "fillHash": "287951233073808389",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "reject-without-mutation",
+      "sha256": "4c964b76f526c4dfa8f5d268c2d9ac2bcdbedec60b207fd37dd1277868c214a4",
+      "traced": true,
+      "result": {
+        "events": "61",
+        "fills": "1",
+        "volume": "24",
+        "notional": "1920",
+        "rejects": "58",
+        "fillHash": "5629581143834659",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "sparse-ticks",
+      "sha256": "56f200cc5745cfbb1c3b614c5061a53d3436fca596be0b375b0553ba4d555197",
+      "traced": true,
+      "result": {
+        "events": "52",
+        "fills": "13",
+        "volume": "15964",
+        "notional": "47938064",
+        "rejects": "1",
+        "fillHash": "3734943122398573284",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "every-tick",
+      "sha256": "4b8b86bf2ae6d75a142056a3d2121c07cf0799b9f984ffe9cd7e42f050c737c3",
+      "traced": false,
+      "result": {
+        "events": "4095",
+        "fills": "0",
+        "volume": "0",
+        "notional": "0",
+        "rejects": "0",
+        "fillHash": "0",
+        "live": "4095",
+        "bookHash": "1099511890432",
+        "bid": "2048",
+        "ask": "2049"
+      }
+    },
+    {
+      "name": "exact-batch",
+      "sha256": "78067d46c53437013f3e4011f1de5876d383b96d7edf05815eaee058473309a1",
+      "traced": false,
+      "result": {
+        "events": "4096",
+        "fills": "4095",
+        "volume": "4095",
+        "notional": "8386560",
+        "rejects": "0",
+        "fillHash": "18374687029419048967",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "one-record-tail",
+      "sha256": "80a4d7820c794493c71589d62246797de138a8a46fe478cba6fe657466680d1a",
+      "traced": false,
+      "result": {
+        "events": "4097",
+        "fills": "4095",
+        "volume": "4095",
+        "notional": "8386560",
+        "rejects": "0",
+        "fillHash": "18374687029419048967",
+        "live": "1",
+        "bookHash": "562954248454161",
+        "bid": "0",
+        "ask": "1"
+      }
+    },
+    {
+      "name": "bounded-words",
+      "sha256": "0344674566aadeabdfa06f519e44035b6a7c63534a04ae708990ae8cc6be589a",
+      "traced": true,
+      "result": {
+        "events": "14406",
+        "fills": "478",
+        "volume": "478",
+        "notional": "1040",
+        "rejects": "6935",
+        "fillHash": "6822004707603032050",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "random-0",
+      "sha256": "e5d4dd53734147a196ee3aa8f55c9c952e17ba8e072558c3d9b2c6967fd56cc1",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1144",
+        "volume": "31165",
+        "notional": "62060004",
+        "rejects": "426",
+        "fillHash": "4692205775186675744",
+        "live": "9",
+        "bookHash": "11449811504043059260",
+        "bid": "2035",
+        "ask": "2039"
+      }
+    },
+    {
+      "name": "random-1",
+      "sha256": "a5d6b0650b7fff97cf56d616ef94f0a029ff03f674475da92f232c17683373a5",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1189",
+        "volume": "165674",
+        "notional": "338351167",
+        "rejects": "411",
+        "fillHash": "13162668633575891501",
+        "live": "6",
+        "bookHash": "11784206497674222609",
+        "bid": "2057",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "random-2",
+      "sha256": "82272578c1ce83fbe958f66d7edc0c8de1239c2e99d894c59faae09c32915647",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1120",
+        "volume": "31765",
+        "notional": "63189081",
+        "rejects": "439",
+        "fillHash": "2773118009714346752",
+        "live": "5",
+        "bookHash": "12854946012865072455",
+        "bid": "2059",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "random-3",
+      "sha256": "2454deef322b6705ab27d7525de480f3c9c504b86fe7cc491e715119efbcc516",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1116",
+        "volume": "31014",
+        "notional": "62056782",
+        "rejects": "454",
+        "fillHash": "13827260476931065100",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "random-4",
+      "sha256": "6d51f15c0e688290c64c1fdbca463e865fd5fa561b56802870b1b521e2e731cb",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1075",
+        "volume": "30734",
+        "notional": "61456953",
+        "rejects": "450",
+        "fillHash": "15089189814277267943",
+        "live": "6",
+        "bookHash": "3554717550522442576",
+        "bid": "0",
+        "ask": "2039"
+      }
+    },
+    {
+      "name": "random-5",
+      "sha256": "21fff41f82f5579a73f73c631a676d43b94373da560d882a27fa4897b3c3b2ff",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1144",
+        "volume": "99023",
+        "notional": "65926125",
+        "rejects": "471",
+        "fillHash": "166439553779225839",
+        "live": "7",
+        "bookHash": "12288181037989688511",
+        "bid": "2050",
+        "ask": "2059"
+      }
+    },
+    {
+      "name": "random-6",
+      "sha256": "a1c4d9d241e477883cbd358ad53516af74b1fa2e3c396570ea33dc24b8eeb3a0",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1127",
+        "volume": "30968",
+        "notional": "62435998",
+        "rejects": "426",
+        "fillHash": "9065752208692835231",
+        "live": "4",
+        "bookHash": "14954502837588284939",
+        "bid": "2037",
+        "ask": "2038"
+      }
+    },
+    {
+      "name": "random-7",
+      "sha256": "bcf974c88ee7bfb83d94f39023e2e60cda28708e86c3d2b07c56452fad0c4bbc",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1175",
+        "volume": "98962",
+        "notional": "74277345",
+        "rejects": "427",
+        "fillHash": "13889440311623853655",
+        "live": "10",
+        "bookHash": "15101899879351841271",
+        "bid": "2049",
+        "ask": "2058"
+      }
+    },
+    {
+      "name": "random-8",
+      "sha256": "fe3e0ec57c7ba9eaf87b0a8a02cf191c77447fb3d66dcd9fe24da09670ec2e4e",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1103",
+        "volume": "30066",
+        "notional": "59090785",
+        "rejects": "437",
+        "fillHash": "3191677577337090137",
+        "live": "2",
+        "bookHash": "288884478633019981",
+        "bid": "0",
+        "ask": "2057"
+      }
+    },
+    {
+      "name": "random-9",
+      "sha256": "52590f6f1be8b6b7daf564e32a0990a7d92d914103db131a5202117391a08636",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1166",
+        "volume": "97588",
+        "notional": "198991580",
+        "rejects": "445",
+        "fillHash": "13631430434397089132",
+        "live": "4",
+        "bookHash": "12122861360461795381",
+        "bid": "2058",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "random-10",
+      "sha256": "bd4646c092d0295f3d33e3c98f73061b0fd8b6648f07301a08a05b4e2b9b0d42",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1211",
+        "volume": "98754",
+        "notional": "199637567",
+        "rejects": "436",
+        "fillHash": "8757976052286415650",
+        "live": "2",
+        "bookHash": "144326435874017318",
+        "bid": "2041",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "random-11",
+      "sha256": "777a92dbb655ecbea410c95a01805e3831f8f43b2b823e902cdee89e02ee3100",
+      "traced": true,
+      "result": {
+        "events": "3000",
+        "fills": "1095",
+        "volume": "96258",
+        "notional": "195706646",
+        "rejects": "398",
+        "fillHash": "13375416800325611355",
+        "live": "6",
+        "bookHash": "3300549748973283494",
+        "bid": "2045",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "full-order-pool",
+      "sha256": "0b027ddcd45a0b1f79009174c206b5e70a5cc7af73a10bddd2c19f547020115b",
+      "traced": false,
+      "result": {
+        "events": "65535",
+        "fills": "0",
+        "volume": "0",
+        "notional": "0",
+        "rejects": "0",
+        "fillHash": "0",
+        "live": "65535",
+        "bookHash": "18410715826446925823",
+        "bid": "4095",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "maximal-single-sweep",
+      "sha256": "9a37242c11a16e7318661c13dd2c4ff0a9a387cf1b50c3aa09f3bc0c8e840da6",
+      "traced": false,
+      "result": {
+        "events": "65535",
+        "fills": "65534",
+        "volume": "65534",
+        "notional": "134191379",
+        "rejects": "0",
+        "fillHash": "17985581297041840182",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    },
+    {
+      "name": "above-u32-volume",
+      "sha256": "17353a9ff0897ab9c07e99ce618fd524f535d12e4ef1e75d77a913d670b0ce95",
+      "traced": false,
+      "result": {
+        "events": "131078",
+        "fills": "65538",
+        "volume": "4295032830",
+        "notional": "17588159438850",
+        "rejects": "0",
+        "fillHash": "287669552274601982",
+        "live": "0",
+        "bookHash": "0",
+        "bid": "0",
+        "ask": "0"
+      }
+    }
+  ]
+}

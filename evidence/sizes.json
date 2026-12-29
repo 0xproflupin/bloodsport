@@ -1,0 +1,20 @@
+{
+  "blood": {
+    "bytes": 185139,
+    "sha256": "dae5d79ef1267847ccc8f9634a9864d545236e696ce5bb06904c181fe57931eb",
+    "strippedCopyBytes": 185192,
+    "dependencies": [
+      "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)"
+    ],
+    "layout": "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 147456\n\tSection __text: 126580\n\tSection __stubs: 660\n\tSection __init_offsets: 4\n\tSection __cstring: 1846\n\tSection __const: 912\n\tSection __blood_loc: 3701\n\tSection __blood_blame: 4456\n\ttotal 138159\nSegment __DATA_CONST: 16384\n\tSection __got: 440\n\ttotal 440\nSegment __DATA: 16384\n\tSection __thread_vars: 264\n\tSection __thread_data: 16\n\tSection __thread_bss: 576 (zerofill)\n\tSection __common: 1104 (zerofill)\n\tSection __bss: 24 (zerofill)\n\ttotal 1984\nSegment __LINKEDIT: 16384\ntotal 4295163904\n"
+  },
+  "rust": {
+    "bytes": 358016,
+    "sha256": "7734467f6c08564ee42bededd41169ea70cc63102d9a223beac26ebd2f99fa10",
+    "strippedCopyBytes": 358056,
+    "dependencies": [
+      "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)"
+    ],
+    "layout": "Segment __PAGEZERO: 4294967296 (zero fill) \nSegment __TEXT: 294912\n\tSection __text: 227504\n\tSection __stubs: 840\n\tSection __stub_helper: 864\n\tSection __cstring: 6378\n\tSection __gcc_except_tab: 4184\n\tSection __const: 11920\n\tSection __unwind_info: 4752\n\tSection __eh_frame: 25664\n\ttotal 282106\nSegment __DATA_CONST: 16384\n\tSection __got: 16\n\tSection __const: 7024\n\ttotal 7040\nSegment __DATA: 16384\n\tSection __la_symbol_ptr: 560\n\tSection __data: 2632\n\tSection __thread_vars: 144\n\tSection __thread_data: 48\n\tSection __thread_bss: 40 (zerofill)\n\tSection __common: 80 (zerofill)\n\tSection __bss: 112 (zerofill)\n\ttotal 3616\nSegment __LINKEDIT: 32768\ntotal 4295327744\n"
+  }
+}

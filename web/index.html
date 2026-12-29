@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en" data-native="no">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0a0c" />
+    <title>Bloodsport · Matching engine benchmark</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 28 12 4h8L8 28Z' fill='%23ff545d'/%3E%3Cpath d='M12 28 24 4h8L20 28Z' fill='%236aa8ff'/%3E%3C/svg%3E"
+    />
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="wrap bar-inner">
+        <a class="brand" href="#benchmark" aria-label="Bloodsport home">
+          <svg width="37" height="32" viewBox="0 0 38 32" aria-hidden="true">
+            <path fill="#ff515e" d="M0 29 12 3h9L9 29Z" />
+            <path fill="#65a8ff" d="M14 29 26 3h9L23 29Z" /></svg
+          >Bloodsport
+        </a>
+        <nav aria-label="Main">
+          <a href="#benchmark" data-page="benchmark">Benchmark</a>
+          <a href="#results" data-page="results">Results</a>
+          <a href="#book" data-page="book">Order book</a>
+          <a href="#method" data-page="method">Method</a>
+        </nav>
+        <div class="end">
+          <button id="historyBtn" class="quiet" aria-label="Run history" title="Run history">
+            <i data-i="history"></i><span>History</span>
+          </button>
+          <button id="exportBtn" class="bordered" aria-label="Export benchmark">
+            <i data-i="download"></i>Export
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="benchmark" class="page">
+        <h1 class="sr-only">Blood vs Rust matching engine benchmark</h1>
+        <div class="stage">
+          <div id="waves" aria-hidden="true"></div>
+          <div id="cards" class="cards"></div>
+        </div>
+        <form class="settings" id="settings">
+          <div class="toolbar">
+            <label class="pick scenario">
+              <i data-i="pulse"></i
+              ><select id="scenario" aria-label="Scenario"></select
+              ><i data-i="chevron"></i>
+            </label>
+            <label class="pick amount">
+              <i data-i="layers"></i
+              ><select id="amount" aria-label="Events per trial"></select
+              ><i data-i="chevron"></i>
+            </label>
+            <label id="runtime" class="pick"></label>
+            <button
+              type="button"
+              class="config"
+              id="tune"
+              aria-label="Settings"
+              aria-expanded="false"
+              aria-controls="advanced"
+              title="Seed and trial settings"
+            >
+              <i data-i="sliders"></i><span>Settings</span>
+            </button>
+            <button type="submit" class="primary" id="go">
+              <i data-i="play"></i>Run benchmark
+            </button>
+          </div>
+          <div id="advanced" hidden>
+            <label class="advanced-field">
+              <span>Trial pairs</span>
+              <span class="field">
+                <select id="pairs" aria-label="Trial pairs">
+                  <option>8</option>
+                  <option>12</option>
+                  <option>16</option>
+                  <option selected>24</option>
+                  <option>40</option></select
+                ><i data-i="chevron"></i>
+              </span>
+            </label>
+            <div class="advanced-field">
+              <label for="seed">Seed</label>
+              <div class="field">
+                <input type="number" min="1" max="4294967295" id="seed" value="42" required />
+                <button
+                  id="shuffle"
+                  type="button"
+                  class="icon"
+                  aria-label="Randomize seed"
+                  title="Randomize seed"
+                >
+                  <i data-i="dice"></i>
+                </button>
+              </div>
+            </div>
+            <p id="scenarioDesc"></p>
+          </div>
+        </form>
+        <div id="status" aria-live="polite"></div>
+        <section id="content" class="chart panel">
+          <div class="plot-head">
+            <h2 id="chartTitle" class="sr-only">Throughput</h2>
+            <div id="metric" class="switch small" role="group" aria-label="Chart metric">
+              <button data-value="rate">Throughput</button><button data-value="ms">Time</button
+              ><button data-value="ratio">Ratio</button>
+            </div>
+            <div class="legend" id="legend"></div>
+            <button id="scaleBtn" title="Change vertical axis"></button>
+          </div>
+          <div
+            class="plot"
+            id="plot"
+            tabindex="0"
+            aria-label="Paired trial chart. Use left and right arrows to inspect values."
+          ></div>
+          <div class="readout">
+            <div id="chartNote" class="chart-note"></div>
+            <div id="audit"></div>
+          </div>
+          <div id="clockNote" hidden class="notice"></div>
+        </section>
+        <div class="below">
+          <div id="context"></div>
+          <button id="detailBtn" aria-expanded="false" aria-controls="more">
+            Details <i data-i="chevron"></i>
+          </button>
+        </div>
+        <section id="more" class="panel" hidden></section>
+      </section>
+      <section id="results" class="page" hidden></section>
+      <section id="book" class="page" hidden></section>
+      <section id="method" class="page" hidden></section>
+    </main>
+    <footer class="wrap">
+      <span>Bloodsport <b> / </b> Single-threaded matching</span>
+      <a href="#method">How it works <i data-i="arrow"></i></a>
+    </footer>
+    <dialog id="dialog" aria-labelledby="modalTitle"><div id="dialogBody"></div></dialog>
+    <noscript
+      >This lab uses JavaScript and WebAssembly. Open this file in a modern browser with JavaScript
+      enabled.</noscript
+    >
+    <!--LICENSES-->
+    <script type="application/json" id="manifest">
+      /*MANIFEST*/
+    </script>
+    <script>
+      /*APP*/
+    </script>
+  </body>
+</html>

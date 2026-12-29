@@ -1,0 +1,1 @@
+{"states":673,"edges":11628,"depth":4,"steps":[{"op":1,"id":1,"price":63,"qty":1},{"op":1,"id":2,"price":63,"qty":1},{"op":6,"id":1,"price":63,"qty":2}],"correct":[{"op":1,"id":2,"price":63,"qty":1},{"op":1,"id":1,"price":63,"qty":2}],"mutant":[{"op":1,"id":1,"price":63,"qty":2},{"op":1,"id":2,"price":63,"qty":1}]}

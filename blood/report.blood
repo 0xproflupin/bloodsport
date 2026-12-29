@@ -1,0 +1,47 @@
+namespace matching
+
+@derive(Copy)
+priv struct Digest {
+    live: u64
+    book_hash: u64
+}
+
+// Native trace requests the digest without depth. The browser supplies the
+// full report buffer, including one u32 quantity for every price on each side.
+priv fn scan(orders: Vec<Order>, side: Side, bid: bool, mut d: Digest, mut out: [u8]) {
+    let offset = if bid { 80u64 } else { 80u64 + 4 * TICKS }
+    let code = if bid { 1u64 } else { 2u64 }
+    for i in 0..TICKS {
+        let p = if bid { TICKS - 1 - i } else { i }
+        let key = if bid || p == 0 { p } else { TICKS - p }
+        let id = side.levels[key].head.to_u64()
+        let depth: u32 = 0
+        while id != 0 {
+            let o = orders[id]
+            let packed = (code << 48) | (id << 32) | (p << 16) | o.qty.to_u64()
+            d.book_hash = d.book_hash.rotate_left(9) ^ packed
+            d.live += 1
+            depth += o.qty.to_u32()
+            id = o.next.to_u64()
+        }
+        if out.len() != 0 { std.bytes.store_u32_le_slice(mut out, offset + p * 4, depth) }
+    }
+}
+
+priv fn digest(b: Book, mut out: [u8]) -> Digest {
+    let d = Digest { live: 0, book_hash: 0 }
+    scan(b.orders, b.sides[0], true, mut d, mut out)
+    scan(b.orders, b.sides[1], false, mut d, mut out)
+    d
+}
+
+priv fn write_report(b: Book, elapsed: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let out: Vec<u8> = []
+    let d = digest(b, mut out)
+    let s = b.stats
+    std.sys.Stdio.write_out("${s.events} ${s.fills} ${s.volume} ${s.notional} ${s.rejects} ${s.fill_hash} ${d.live} ${d.book_hash} ${b.sides[0].best} ${ask(b)} $elapsed\n")?
+}
+
+priv fn ask(b: Book) -> u64 {
+    if b.sides[1].best == 0 { 0 } else { TICKS - b.sides[1].best }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "bloodsport-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "bash build.sh",
+    "start": "node serve.js",
+    "bundle": "node pack.js",
+    "test": "node --test bench/*.test.js && python3 qa/check.py rust/engine blood/engine --wasm rust/engine.wasm blood/engine.wasm",
+    "bench": "node bench/measure.js",
+    "audit:results": "node bench/audit.js",
+    "test:ui": "node qa/ui.mjs",
+    "test:extended": "python3 qa/check.py --extended --wasm",
+    "pages": "node pack.js && node pages.mjs",
+    "audit:evidence": "cd evidence && node check.mjs .."
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.61.1"
+  }
+}

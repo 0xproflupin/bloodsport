@@ -1,0 +1,6 @@
+Package {
+    name: "matching"
+    version: "1.0.0"
+    entry: "matching.main"
+    ffi: Ffi { symbols: ["new_book", "run_batch", "snapshot", "drop_book"] }
+}

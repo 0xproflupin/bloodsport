@@ -1,0 +1,493 @@
+--- a/book.blood
++++ b/book.blood
+@@ -2,7 +2,7 @@
+ 
+ // Slot zero is the null link. The low 12 bits of tag are the nonzero
+ // price, bit 12 denotes a sell, and tag = 0 is an unused order ID.
+-priv const MAX_QTY: u64 = 65535
++priv const SELL: u16 = 4096
+ priv const TICKS: u64 = 4096
+ priv const MAX_ID: u64 = 65535
+ priv const RECORD: u64 = 16
+@@ -22,13 +22,12 @@
+ }
+ 
+ priv struct Side {
+-    levels: [Level; 4096]
+-    occupied: [u64; 64]
++    levels: Vec<Level>
++    occupied: Vec<u64>
+     groups: u64
+     best: u64
+ }
+ 
+-@derive(Copy)
+ priv struct Stats {
+     events: u64
+     fills: u64
+@@ -40,14 +39,15 @@
+ 
+ priv struct Book {
+     orders: Vec<Order>
+-    sides: [Side; 2]
++    bids: Side
++    asks: Side
+     stats: Stats
+ }
+ 
+ priv fn empty_side() -> Side {
+     Side {
+-        levels: [Level { head: 0, tail: 0 }; 4096]
+-        occupied: [0u64; 64]
++        levels: Vec.filled(TICKS, Level { head: 0, tail: 0 })
++        occupied: Vec.filled(TICKS / 64, 0)
+         groups: 0
+         best: 0
+     }
+@@ -56,57 +56,61 @@
+ priv fn empty_book() -> Book {
+     Book {
+         orders: Vec.filled(MAX_ID + 1, Order { prev: 0, next: 0, tag: 0, qty: 0 })
+-        sides: [empty_side(), empty_side()]
++        bids: empty_side()
++        asks: empty_side()
+         stats: Stats { events: 0, fills: 0, volume: 0, notional: 0, rejects: 0, fill_hash: 0 }
+     }
+ }
+ 
+ // Two tiers of occupancy bits bound best-price discovery to two bit scans.
+ // This holds even when the next nonempty level is thousands of ticks away.
+-@inline(always)
+-priv fn activate(mut side: Side, p: u64) {
++@inline
++priv fn activate(mut side: Side, p: u64, bid: bool) {
+     let g = p >> 6
+     side.occupied[g] |= 1u64 << (p & 63)
+     side.groups |= 1u64 << g
+-    if p > side.best {
++    if side.best == 0 || (if bid { p > side.best } else { p < side.best }) {
+         side.best = p
+     }
+ }
+ 
+-@inline(always)
+-priv fn deactivate(mut side: Side, p: u64) {
++@inline
++priv fn deactivate(mut side: Side, p: u64, bid: bool) {
+     let g = p >> 6
+     side.occupied[g] ^= 1u64 << (p & 63)
+-    let top = g
+     if side.occupied[g] == 0 {
+         side.groups ^= 1u64 << g
++    }
++    if side.best == p {
+         if side.groups == 0 {
+             side.best = 0
+-            return
+-        }
+-        top = 63u64 - side.groups.leading_zeros()
+-    }
+-    if side.best == p {
+-        side.best = (top << 6) | (63u64 - side.occupied[top].leading_zeros())
+-    }
+-}
+-
+-@inline(always)
+-priv fn append(mut orders: [Order], mut side: Side, id: u16, p: u64, qty: u16, tag: u16) {
++        } else if bid {
++            let top = 63u64 - side.groups.leading_zeros()
++            side.best = (top << 6) | (63u64 - side.occupied[top].leading_zeros())
++        } else {
++            let low = side.groups.trailing_zeros()
++            side.best = (low << 6) | side.occupied[low].trailing_zeros()
++        }
++    }
++}
++
++@inline
++priv fn append(mut orders: Vec<Order>, mut side: Side, bid: bool, id: u16, p: u64, qty: u16) {
+     let prev = side.levels[p].tail
+     if prev == 0 {
+         side.levels[p].head = id
+-        activate(mut side, p)
++        activate(mut side, p, bid)
+     } else {
+         orders[prev.to_u64()].next = id
+     }
+     side.levels[p].tail = id
++    let tag = if bid { p.to_u16() } else { p.to_u16() | SELL }
+     orders[id.to_u64()] = Order { prev, next: 0, tag, qty }
+ }
+ 
+ // Interior cancellation is O(1) even in a crowded queue.
+-@inline(always)
+-priv fn unlink(mut orders: [Order], mut side: Side, p: u64, o: Order, id: u64) {
++@inline
++priv fn unlink(mut orders: Vec<Order>, mut side: Side, bid: bool, p: u64, o: Order, id: u64) {
+     if o.prev == 0 {
+         side.levels[p].head = o.next
+     } else {
+@@ -114,32 +118,31 @@
+     }
+     if o.next == 0 {
+         side.levels[p].tail = o.prev
+-        if o.prev == 0 { deactivate(mut side, p) }
++        if o.prev == 0 { deactivate(mut side, p, bid) }
+     } else {
+         orders[o.next.to_u64()].prev = o.prev
+     }
+     orders[id].tag = 0
+ }
+ 
+-@inline(always)
++@inline
+ priv fn execute(
+-    mut orders: [Order], mut side: Side, mut stats: Stats, event: u64,
+-    taker: u64, limit: u64, qty: u16
++    mut orders: Vec<Order>, mut side: Side, mut stats: Stats,
++    buy: bool, taker: u64, limit: u64, qty: u16
+ ) -> u16 {
+     let remaining = qty
+     while remaining > 0 {
+         let p = side.best
+-        if p < limit { break }
++        if p == 0 || (if buy { p > limit } else { p < limit }) { break }
+         let maker = side.levels[p].head.to_u64()
+         let open = orders[maker].qty
+-        let tick = (orders[maker].tag & 4095).to_u64()
+         let traded = if remaining < open { remaining } else { open }
+         let lots = traded.to_u64()
+-        let packed = (maker << 48) | (taker << 32) | (tick << 16) | lots
+-        stats.fill_hash = stats.fill_hash.rotate_left(9) ^ packed ^ event
++        let packed = (maker << 48) | (taker << 32) | (p << 16) | lots
++        stats.fill_hash = stats.fill_hash.rotate_left(9) ^ packed ^ stats.events
+         stats.fills += 1
+         stats.volume += lots
+-        stats.notional += lots * tick
++        stats.notional += lots * p
+         remaining -= traded
+         if traded < open {
+             orders[maker].qty = open - traded
+@@ -150,7 +153,7 @@
+             side.levels[p].head = next
+             if next == 0 {
+                 side.levels[p].tail = 0
+-                deactivate(mut side, p)
++                deactivate(mut side, p, !buy)
+             } else {
+                 orders[next.to_u64()].prev = 0
+             }
+@@ -159,83 +162,67 @@
+     remaining
+ }
+ 
+-// Rank bids by price and asks by 4096 minus price. Both sides use the
+-// same sweep, starting at the highest occupied rank and working down.
+-// The original tick and side remain in the slot for fills and cancellation.
+-@inline(always)
+-priv fn rank(index: u64, tick: u64) -> u64 {
+-    // Record validation already guaranteed 1..4095. Make this bound visible
+-    // to the compiler so the checked subtraction can lower to a select.
+-    let p = tick & 4095
+-    if index == 0 { p } else { TICKS - p }
+-}
+-
+-@inline(always)
+-priv fn apply(
+-    mut orders: [Order], mut sides: [Side], mut stats: Stats, event: u64,
+-    op: u32, id: u64, price: u64, qty: u64
+-) {
++@inline
++priv fn apply(mut b: Book, op: u32, id: u64, price: u64, qty: u64) {
+     if id == 0 || id > MAX_ID {
+-        stats.rejects += 1
++        b.stats.rejects += 1
+         return
+     }
+-    let order = orders[id]
+     let market = op == 3 || op == 4
+-    let index = (op & 1).to_u64() ^ 1
+-    if op != 5 && (qty == 0 || qty > MAX_QTY || (!market && (price == 0 || price >= TICKS))) {
+-        stats.rejects += 1
++    let buy = op == 1 || op == 3
++    if op != 5 && (qty == 0 || qty > 65535 || (!market && (price == 0 || price >= TICKS))) {
++        b.stats.rejects += 1
+         return
+     }
+-    if op <= 4 {
+-        if op == 0 || order.tag != 0 {
+-            stats.rejects += 1
++    let order = b.orders[id]
++    if op == 5 || op == 6 {
++        if order.tag == 0 {
++            b.stats.rejects += 1
+             return
+         }
+-    } else {
+-        if op > 6 || order.tag == 0 {
+-            stats.rejects += 1
+-            return
+-        }
+-        index = (order.tag >> 12).to_u64()
++        buy = order.tag < SELL
+         let old_price = (order.tag & 4095).to_u64()
+         if op == 6 && old_price == price && qty <= order.qty.to_u64() {
+-            orders[id].qty = qty.to_u16()
++            b.orders[id].qty = qty.to_u16()
+             return
+         }
+-        unlink(mut orders, mut sides[index], rank(index, old_price), order, id)
++        if buy {
++            unlink(mut b.orders, mut b.bids, true, old_price, order, id)
++        } else {
++            unlink(mut b.orders, mut b.asks, false, old_price, order, id)
++        }
+         if op == 5 { return }
+-    }
+-    // Replace and normal limits both enter via this path. Market orders can
+-    // sweep any positive rank. Their wire price is ignored even if out of range.
+-    let key = if market { TICKS - 1 } else { rank(index, price) }
+-    let limit = TICKS - key
+-    let left = execute(mut orders, mut sides[index ^ 1], mut stats, event, id, limit, qty.to_u16())
+-    if !market && left != 0 {
+-        let tag = price.to_u16() | (index.to_u16() << 12)
+-        append(mut orders, mut sides[index], id.to_u16(), key, left, tag)
++    } else if op == 0 || op > 4 || order.tag != 0 {
++        b.stats.rejects += 1
++        return
++    }
++    // A market order has no eligible resting residual. Only its effective
++    // crossing limit is synthesized, never taken from the ignored wire price.
++    if buy {
++        let limit = if market { TICKS - 1 } else { price }
++        let left = execute(mut b.orders, mut b.asks, mut b.stats, true, id, limit, qty.to_u16())
++        if !market && left != 0 {
++            append(mut b.orders, mut b.bids, true, id.to_u16(), price, left)
++        }
++    } else {
++        let limit = if market { 1u64 } else { price }
++        let left = execute(mut b.orders, mut b.bids, mut b.stats, false, id, limit, qty.to_u16())
++        if !market && left != 0 {
++            append(mut b.orders, mut b.asks, false, id.to_u16(), price, left)
++        }
+     }
+ }
+ 
+ // Caller validates record alignment. This exact loop is shared by native,
+ // trace, profile and browser runners. All state is allocated before entry.
+ priv fn process(mut b: Book, data: [u8]) {
+-    // Borrow fixed storage once. Each write can then skip the resizable
+-    // vector capacity checks in Blood's WebAssembly backend.
+-    process_slices(mut b.orders, mut b.sides, mut b.stats, data)
+-}
+-
+-priv fn process_slices(mut orders: [Order], mut sides: [Side], mut stats: Stats, data: [u8]) {
+-    assert orders.len() == 65536
+-    assert sides.len() == 2
+-    // A checked addition for the whole batch also bounds base + i below.
+-    let base = stats.events
+-    stats.events = base + data.len() / RECORD
+     for i in 0..data.len() / RECORD {
+         let at = i * RECORD
+         let op = std.bytes.load_u32_le(data, at)
+         let id = std.bytes.load_u32_le(data, at + 4).to_u64()
+         let price = std.bytes.load_u32_le(data, at + 8).to_u64()
+         let qty = std.bytes.load_u32_le(data, at + 12).to_u64()
+-        apply(mut orders, mut sides, mut stats, base.wrapping_add(i), op, id, price, qty)
+-    }
+-}
++        apply(mut b, op, id, price, qty)
++        b.stats.events += 1
++    }
++}
+--- a/book_tests.blood
++++ b/book_tests.blood
+@@ -44,11 +44,11 @@
+     send(mut b, 1, 1, 63, 3)
+     send(mut b, 1, 2, 63, 1)
+     send(mut b, 6, 1, 63, 2)
+-    assert b.sides[0].levels[63].head == 1
++    assert b.bids.levels[63].head == 1
+     send(mut b, 6, 1, 63, 2)
+-    assert b.sides[0].levels[63].head == 1
++    assert b.bids.levels[63].head == 1
+     send(mut b, 6, 1, 63, 3)
+-    assert b.sides[0].levels[63].head == 2
++    assert b.bids.levels[63].head == 2
+     assert b.orders[1].prev == 2
+     send(mut b, 4, 3, 0, 2)
+     assert b.orders[1].qty == 2
+@@ -57,7 +57,7 @@
+     send(mut b, 2, 1, 64, 1)
+     assert b.stats.rejects == 0
+     assert ask(b) == 64
+-    assert b.sides[0].groups == 0
++    assert b.bids.groups == 0
+ }
+ 
+ test "reprice into the spread, sweep, and rest the remainder" {
+@@ -69,7 +69,7 @@
+     assert b.stats.volume == 5
+     assert b.stats.notional == 20000
+     assert ask(b) == 1
+-    assert b.sides[0].best == 0
++    assert b.bids.best == 0
+     assert b.orders[7].qty == 3
+     assert b.orders[7].tag == 4097
+ }
+@@ -104,11 +104,11 @@
+         send(mut b, 1, i.to_u32(), tick, 1)
+     }
+     send(mut b, 1, 64, 1, 1)
+-    assert b.sides[0].groups == std.u64.MAX
++    assert b.bids.groups == std.u64.MAX
+     send(mut b, 4, 65, 0, 63)
+-    assert b.sides[0].best == 1
++    assert b.bids.best == 1
+     send(mut b, 5, 64, 0, 0)
+-    assert b.sides[0].groups == 0
++    assert b.bids.groups == 0
+     send(mut b, 2, 1, 4095, 1)
+     send(mut b, 2, 2, 1, 1)
+     send(mut b, 2, 3, 64, 1)
+@@ -131,46 +131,51 @@
+ 
+ // Reconstruct both occupancy tiers from linked queues. Every live ID must
+ // occur exactly once. Bound the scan by the IDs generated by this test.
++priv fn ask(b: Book) -> u64 { b.asks.best }
++
++priv fn audit_side(orders: Vec<Order>, ladder: Side, side: u64, mut seen: [bool]) {
++    let best = 0u64
++    let groups = 0u64
++    for g in 0..64 {
++        let mask = 0u64
++        for bit in 0..64 {
++            let key = g * 64 + bit
++            let queue = ladder.levels[key]
++            let id = queue.head.to_u64()
++            let prev = 0u16
++            if id != 0 {
++                assert key != 0
++                if side == 0 || best == 0 { best = key }
++                mask |= 1u64 << bit
++            }
++            while id != 0 {
++                assert !seen[id]
++                seen[id] = true
++                let o = orders[id]
++                assert o.prev == prev
++                assert o.qty > 0
++                assert (o.tag >> 12).to_u64() == side
++                assert (o.tag & 4095).to_u64() == key
++                prev = id.to_u16()
++                id = o.next.to_u64()
++            }
++            assert queue.tail == prev
++        }
++        assert ladder.occupied[g] == mask
++        if mask != 0 { groups |= 1u64 << g }
++    }
++    assert ladder.groups == groups
++    assert ladder.best == best
++}
++
+ priv fn audit(b: Book) {
+     let seen = [false; 65]
+-    for side in 0..2 {
+-        let best = 0u64
+-        let groups = 0u64
+-        for g in 0..64 {
+-            let mask = 0u64
+-            for bit in 0..64 {
+-                let key = g * 64 + bit
+-                let queue = b.sides[side].levels[key]
+-                let id = queue.head.to_u64()
+-                let prev = 0u16
+-                if id != 0 {
+-                    assert key != 0
+-                    best = key
+-                    mask |= 1u64 << bit
+-                }
+-                while id != 0 {
+-                    assert !seen[id]
+-                    seen[id] = true
+-                    let o = b.orders[id]
+-                    assert o.prev == prev
+-                    assert o.qty > 0
+-                    assert (o.tag >> 12).to_u64() == side
+-                    assert rank(side, (o.tag & 4095).to_u64()) == key
+-                    prev = id.to_u16()
+-                    id = o.next.to_u64()
+-                }
+-                assert queue.tail == prev
+-            }
+-            assert b.sides[side].occupied[g] == mask
+-            if mask != 0 { groups |= 1u64 << g }
+-        }
+-        assert b.sides[side].groups == groups
+-        assert b.sides[side].best == best
+-    }
++    audit_side(b.orders, b.bids, 0, mut seen)
++    audit_side(b.orders, b.asks, 1, mut seen)
+     for id in 1..=64 {
+         assert (b.orders[id].tag != 0) == seen[id]
+     }
+-    assert ask(b) == 0 || b.sides[0].best < ask(b)
++    assert ask(b) == 0 || b.bids.best < ask(b)
+ }
+ 
+ test "random history preserves links, occupancy and spread" (seed: u64) {
+--- a/report.blood
++++ b/report.blood
+@@ -1,6 +1,5 @@
+ namespace matching
+ 
+-@derive(Copy)
+ priv struct Digest {
+     live: u64
+     book_hash: u64
+@@ -13,8 +12,7 @@
+     let code = if bid { 1u64 } else { 2u64 }
+     for i in 0..TICKS {
+         let p = if bid { TICKS - 1 - i } else { i }
+-        let key = if bid || p == 0 { p } else { TICKS - p }
+-        let id = side.levels[key].head.to_u64()
++        let id = side.levels[p].head.to_u64()
+         let depth: u32 = 0
+         while id != 0 {
+             let o = orders[id]
+@@ -30,8 +28,8 @@
+ 
+ priv fn digest(b: Book, mut out: [u8]) -> Digest {
+     let d = Digest { live: 0, book_hash: 0 }
+-    scan(b.orders, b.sides[0], true, mut d, mut out)
+-    scan(b.orders, b.sides[1], false, mut d, mut out)
++    scan(b.orders, b.bids, true, mut d, mut out)
++    scan(b.orders, b.asks, false, mut d, mut out)
+     d
+ }
+ 
+@@ -39,9 +37,5 @@
+     let out: Vec<u8> = []
+     let d = digest(b, mut out)
+     let s = b.stats
+-    std.sys.Stdio.write_out("${s.events} ${s.fills} ${s.volume} ${s.notional} ${s.rejects} ${s.fill_hash} ${d.live} ${d.book_hash} ${b.sides[0].best} ${ask(b)} $elapsed\n")?
++    std.sys.Stdio.write_out("${s.events} ${s.fills} ${s.volume} ${s.notional} ${s.rejects} ${s.fill_hash} ${d.live} ${d.book_hash} ${b.bids.best} ${b.asks.best} $elapsed\n")?
+ }
+-
+-priv fn ask(b: Book) -> u64 {
+-    if b.sides[1].best == 0 { 0 } else { TICKS - b.sides[1].best }
+-}
+--- a/web.blood
++++ b/web.blood
+@@ -26,8 +26,8 @@
+     std.bytes.store_u64_le_slice(mut out, 40, b.stats.fill_hash)
+     std.bytes.store_u64_le_slice(mut out, 48, d.live)
+     std.bytes.store_u64_le_slice(mut out, 56, d.book_hash)
+-    std.bytes.store_u64_le_slice(mut out, 64, b.sides[0].best)
+-    std.bytes.store_u64_le_slice(mut out, 72, ask(b))
++    std.bytes.store_u64_le_slice(mut out, 64, b.bids.best)
++    std.bytes.store_u64_le_slice(mut out, 72, b.asks.best)
+     std.hot.box_put<Book>(handle, move b)
+ }
+ 
