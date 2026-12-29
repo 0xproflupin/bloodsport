@@ -20,9 +20,10 @@ function page(source, target, url, title, description, preview) {
   ].join('\n    ');
   const html = readFileSync(source, 'utf8')
     .replace('<title>', meta + '\n    <title>')
+    .replace('</head>', '<style>.publication-links a { display: inline-flex; }</style></head>')
     .replace(
       '<span>Bloodsport <b> / </b> Single-threaded matching</span>',
-      '<span><a href="' + repo + '">GitHub</a> <b> / </b> <a href="./evidence.html">Compiler experiment</a></span>',
+      '<span class="publication-links"><a href="' + repo + '">GitHub</a> <b> / </b> <a href="./evidence.html">Compiler experiment</a></span>',
     );
   writeFileSync(target, html);
 }

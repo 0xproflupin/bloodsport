@@ -20,6 +20,10 @@ const x=r=>(r-0.99)*2000;
 const rows=data.map(d=>'<div class="point"><code>'+d.seed+'</code><div class="span"><div style="left:'+x(d.ci[0])+'%;width:'+(x(d.ci[1])-x(d.ci[0]))+'%" class="interval"></div><div class="dot" style="left:'+x(d.ratio)+'%"></div></div><b>+'+pct(d.ratio)+'%</b><code class="range">'+d.ci.map(k=>(k>=1?'+':'')+pct(k)+'%').join(' to ')+'</code></div>').join('');
 const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bloodsport · What Blood caught</title>
+<link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 28 12 4h8L8 28Z' fill='%23ff545d'/%3E%3Cpath d='M12 28 24 4h8L20 28Z' fill='%236aa8ff'/%3E%3C/svg%3E"
+    />
 <style>
 @font-face{font-family:Inter;src:url(data:font/woff2;base64,${font('inter')});font-weight:100 900}
 @font-face{font-family:Jet;src:url(data:font/woff2;base64,${font('jetbrains-mono')});font-weight:100 800}
